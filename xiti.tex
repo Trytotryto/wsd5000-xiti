@@ -1,0 +1,85 @@
+% !TeX encoding = UTF-8
+% !TeX program  = xelatex
+
+\documentclass{exam-zh}
+
+\examsetup{
+  solution/show-solution     = show-stay,
+  solution/label-content     = 解析,
+  solution/label-indentation = false,
+  solution/show-qed          = false,
+}
+
+\everymath{\displaystyle}
+
+\title{习题}
+
+\begin{document}
+
+\maketitle
+
+\begin{problem}[points = 17]
+  （2026·江苏南京六合区名校联盟一调）
+
+  有 $N$ 个人需要通过血液检测某种酶是否存在。假设每个人血液中含有该酶的事件是相互独立的，且含有该酶的概率均为 $p$（$0 < p < 1$），若血液检测始终能准确判断样本中该酶是否存在。现采用以下分组检测方法：将待检测人群分成 $r$ 个小组，每组 $k$（$k \in \mathbf{N}^*$，$2 \le k \le N$）人。在每一组中，取每人的血液混合成一个样本进行检测。
+
+  \begin{itemize}
+    \item 若某组的混合样本检测结果呈阴性（不含酶），则该组内所有人员无需再进行后续检测；
+    \item 若某组的混合样本检测结果呈阳性（含有酶），则需要对该组内的每一位成员再分别单独检测一次（不用采集血样，利用现有采集过的血样）。
+  \end{itemize}
+
+  \begin{enumerate}
+    \item 若 $k=4$，$p=\dfrac{1}{4}$，已知某小组的混合样本检测结果呈阳性，求该组内“恰有 2 人”血液中含有该酶的概率；
+
+    \item 用 $N$、$k$、$p$ 表示该方法所需检测次数的期望值；
+
+    \item 设检测成本由两部分组成：采集处理血样成本为 $a$ 元/份，化验检测成本为 $b$ 元/次。若 $p=0.01$，每组人数 $k=10$，且该方法的总成本期望值比“逐一检测”的总成本节省了 $50\%$ 以上，求 $\dfrac{b}{a}$ 的取值范围。（参考数据：$0.99^{10} \approx 0.90$）
+  \end{enumerate}
+\end{problem}
+
+\begin{solution}
+  \textbf{（1）}设小组中有酶的人数为 $X$，则 $X \sim B\!\left(4,\dfrac{1}{4}\right)$。
+
+  已知混合样本阳性，即 $X \ge 1$，则恰有 2 人有酶的概率为
+  \[
+    P(X=2 \mid X \ge 1)
+    = \frac{P(X=2)}{P(X \ge 1)}
+    = \frac{\binom{4}{2}\left(\dfrac{1}{4}\right)^2\left(\dfrac{3}{4}\right)^2}{1-\left(\dfrac{3}{4}\right)^4}
+    = \frac{54}{175}\text{。}
+  \]
+
+  \textbf{（2）}设每组检测次数为 $Y$，则 $Y$ 的分布列为
+  \[
+    \begin{array}{c|cc}
+      Y & 1 & k+1 \\ \hline
+      p & (1-p)^k & 1-(1-p)^k
+    \end{array}
+  \]
+  期望为
+  \[
+    E(Y)=1 \times (1-p)^k + (1+k)\bigl[1-(1-p)^k\bigr]
+    = 1 + k\bigl[1-(1-p)^k\bigr]\text{。}
+  \]
+  则总检测次数的期望为
+  \[
+    E = r \cdot E(Y)
+    = \frac{N}{k}\left[1 + k\bigl(1-(1-p)^k\bigr)\right]
+    = N\left[1-(1-p)^k + \frac{1}{k}\right]\text{。}
+  \]
+
+  \textbf{（3）}若分组检测，检测次数的期望为 $N\left[1-(1-p)^k + \dfrac{1}{k}\right]$。
+
+  总成本期望为
+  \[
+    E_1 = aN + bN\left[1-(1-p)^k + \frac{1}{k}\right],
+  \]
+  若逐一检测，则总成本为 $E_2 = aN + bN$。由节省 $50\%$ 以上得 $E_1 < 0.5E_2$。
+
+  代入 $p=0.01$，$k=10$，$(1-p)^k \approx 0.90$，得
+  \[
+    a + b \times 0.2 < 0.5(a+b),
+  \]
+  整理得 $0.5a < 0.3b$，因此 $\dfrac{b}{a} > \dfrac{5}{3}$，故 $\dfrac{b}{a}$ 的取值范围是 $\left(\dfrac{5}{3}, +\infty\right)$。
+\end{solution}
+
+\end{document}

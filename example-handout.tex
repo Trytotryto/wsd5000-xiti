@@ -1,0 +1,31 @@
+% !TeX encoding = UTF-8
+% !TeX program  = xelatex
+%
+% example-handout.tex
+% exam-zh 讲义示例：三角函数 · 数列
+%
+% 演示内容：
+%   - \begin{knowledge}[副标题] ... \end{knowledge}  知识点盒子（exam-zh-knowledge 模块）
+%   - \begin{problem} ... \end{problem}              例题（复用 exam-zh 原有环境）
+%   - \begin{solution} ... \end{solution}            解析（复用 exam-zh 原有环境）
+%   - \chapter / \section                            章节结构
+
+\documentclass{exam-zh}
+\usepackage{exam-zh-knowledge}
+
+% ── 全局配置 ────────────────────────────────────────────────
+\examsetup{
+  % 将 solution 环境配置为"解析"模式（适合讲义，区别于试卷的"解答"）
+  solution/show-solution     = show-stay,   % 始终显示（不隐藏）
+  solution/label-content     = 解析,        % 标签改为"解析"（默认是"解答"）
+  solution/label-indentation = false,       % 标签顶格排列
+  solution/show-qed          = false,       % 讲义不需要 QED 符号
+}
+
+% 行内公式统一按行间公式样式排版
+\everymath{\displaystyle}
+
+% ────────────────────────────────────────────────────────────
+\begin{document}
+\input{example-handout-body}
+\end{document}

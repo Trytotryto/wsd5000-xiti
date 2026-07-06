@@ -1,0 +1,569 @@
+%
+% exam-zh-knowledge.sty
+% 知识点环境模块，为 exam-zh 讲义场景提供带样式的知识点盒子
+%
+% Copyright (c) 2025
+% Released under the LaTeX Project Public License v1.3c License.
+%
+% ============================================================
+% 快速上手
+% ============================================================
+%
+% 步骤一：导言区引入本模块
+%
+%   \documentclass{exam-zh}
+%   \usepackage{exam-zh-knowledge}
+%
+% 步骤二：正文中使用 knowledge 环境
+%
+%   （a）无副标题——标题栏仅显示"知识点"标签：
+%
+%     \begin{knowledge}
+%       公式、定义等内容……
+%     \end{knowledge}
+%
+%   （b）带副标题——标题栏显示"知识点：副标题"：
+%
+%     \begin{knowledge}[正弦定理]
+%       在 $\triangle ABC$ 中，$\dfrac{a}{\sin A} = \dfrac{b}{\sin B} = 2R$。
+%     \end{knowledge}
+%
+% 步骤三（可选）：通过 \examsetup 全局配置
+%
+%   \examsetup{
+%     knowledge/label      = 定义,   % 将默认标签改为"定义"
+%     knowledge/top-sep    = 1ex,    % 调整环境上方间距
+%     knowledge/bottom-sep = 1ex,    % 调整环境下方间距
+%   }
+%
+%   也可以在文档任意位置调用，之后所有 knowledge 环境都使用新设置。
+%   例如将一整节的知识点标签改为"性质"：
+%
+%   \examsetup{knowledge/label = 性质}
+%   \begin{knowledge}[和差化积]  % 显示"性质：和差化积"
+%     ……
+%   \end{knowledge}
+%   \examsetup{knowledge/label = 知识点}  % 恢复默认
+%
+% 步骤四（可选）：知识点编号开关
+%
+%   本模块默认给每个 knowledge 标题自动加序号（"知识点 1"、"知识点 2"……）。
+%   序号由计数器 knowledgenum 维护，按 knowledge 环境出现顺序在全书内递增。
+%
+%   （a）全局关闭编号（回到无序号的旧式标题栏）：
+%
+%     \examsetup{knowledge/number = false}
+%
+%   （b）单独某个知识点不编号 —— 用"星号版" knowledge*（类比 \section 与 \section*）。
+%        即使全局编号已打开，knowledge* 也不显示序号，且不占用序号
+%        （其后的 knowledge 编号依然连续、不跳号）：
+%
+%     \begin{knowledge*}[补充说明]   % 显示"知识点：补充说明"，无序号
+%       ……
+%     \end{knowledge*}
+%
+%   （c）改变编号呈现格式 —— knowledge/number-format 键（默认 \arabic{knowledgenum}）：
+%
+%     \examsetup{knowledge/number-format = \chinese{knowledgenum}}  % → "知识点一"
+%
+%   （d）按章编号"知识点 2.1"（每章从 1 重新计）：在导言区加
+%
+%     \counterwithin{knowledgenum}{chapter}                      % 随 \chapter 自动归零
+%     \examsetup{knowledge/number-format = \thechapter.\arabic{knowledgenum}}
+%
+%     （\counterwithin 要求文档存在 chapter 计数器，如 ctexbook / book 类。）
+%
+% ============================================================
+% 键值参数说明
+% ============================================================
+%
+%   knowledge/label
+%     类型：token list（文字）
+%     默认：知识点
+%     说明：标题栏左侧显示的标签文字。
+%           常用值："知识点"、"定义"、"定理"、"性质"、"推论"。
+%
+%   knowledge/top-sep
+%     类型：skip（弹性长度）
+%     默认：0.75ex plus 0.25ex minus 0.1ex
+%     说明：knowledge 环境上方与前文的额外间距。
+%
+%   knowledge/bottom-sep
+%     类型：skip（弹性长度）
+%     默认：0.75ex plus 0.25ex minus 0.1ex
+%     说明：knowledge 环境下方与后文的额外间距。
+%
+%   knowledge/number
+%     类型：bool（真假开关）
+%     默认：true
+%     说明：是否给 knowledge 标题自动加序号。true → "知识点 1"、"知识点 1：副标题"；
+%           false → 旧式"知识点"、"知识点：副标题"。
+%           想让"单个"知识点免号，用星号版 knowledge*（见上"步骤四"），无需改全局。
+%
+%   knowledge/number-format
+%     类型：token list（文字 / 命令）
+%     默认：\arabic{knowledgenum}
+%     说明：序号的呈现方式，可引用计数器 knowledgenum。
+%           例：\chinese{knowledgenum}              → "一"（中文数字）
+%               \thechapter.\arabic{knowledgenum}  → "2.1"（需配 \counterwithin）
+%
+% ============================================================
+
+\NeedsTeXFormat{LaTeX2e}
+\RequirePackage{expl3}
+\RequirePackage{xparse}
+
+\ProvidesExplPackage {exam-zh-knowledge} {2025-06-14} {v0.1.0}
+  {exam-zh knowledge point module for handouts (讲义知识点环境)}
+
+
+% ── 宏包依赖 ─────────────────────────────────────────────────
+%
+% tcolorbox 是知识点盒子的核心排版宏包。
+% 若 exam-zh-question 已将其加载（含 [most] 选项），则只补充所需库；
+% 否则完整加载以保证独立使用时也能正常工作。
+%
+\@ifpackageloaded { tcolorbox }
+  { \tcbuselibrary { breakable , skins } }
+  { \RequirePackage [ most ] { tcolorbox } }
+
+
+% ── 颜色定义 ─────────────────────────────────────────────────
+%
+% 以下颜色仅在首次加载时定义（使用 \providecolor 避免重复定义冲突）。
+%
+% examzh-knowledge-main：标题栏背景色与边框色（深蓝）
+\providecolor { examzh-knowledge-main  } { HTML } { 2E6DB4 }
+% examzh-knowledge-light：内容区背景色（淡蓝）
+\providecolor { examzh-knowledge-light } { HTML } { EBF3FF }
+%
+% 如需修改配色，可在导言区用 \definecolor 覆盖（须在 \usepackage{exam-zh-knowledge} 之后）：
+%
+%   \definecolor{examzh-knowledge-main}{HTML}{1A7A3C}   % 改为深绿
+%   \definecolor{examzh-knowledge-light}{HTML}{E8F5E9}  % 改为淡绿
+
+
+% ── LaTeX3 内部变量 ──────────────────────────────────────────
+%
+% 命名规则遵循 exam-zh 惯例：\l__examzh_<模块>_<名称>_<类型>
+%
+\tl_new:N   \l__examzh_knowledge_label_tl
+  % 标签文字，由 knowledge/label 键控制，默认"知识点"
+
+\tl_new:N   \l__examzh_knowledge_cur_title_tl
+  % 当次渲染的完整标题（由 begin 代码在运行时拼合），仅内部使用
+
+\skip_new:N \l__examzh_knowledge_top_sep_skip
+  % 环境上方额外间距，由 knowledge/top-sep 键控制
+
+\skip_new:N \l__examzh_knowledge_bottom_sep_skip
+  % 环境下方额外间距，由 knowledge/bottom-sep 键控制
+
+\bool_new:N \l__examzh_knowledge_number_bool
+  % 全局编号开关，由 knowledge/number 键控制；true = 标题自动带序号
+
+\tl_new:N  \l__examzh_knowledge_number_format_tl
+  % 序号呈现格式（一段可引用计数器的文字/命令），由 knowledge/number-format 键控制
+
+% knowledge 计数器：按 knowledge 环境出现顺序递增；星号版 knowledge* 不自增，
+% 因此其前后的编号保持连续、不跳号。这里特意用普通 LaTeX 计数器（而非 expl3
+% 整数 \int），以便直接套用 \arabic / \chinese / \counterwithin 等计数格式与重置机制。
+\newcounter { knowledgenum }
+
+
+% ── 键值定义 ─────────────────────────────────────────────────
+%
+% 子命名空间 exam-zh / knowledge，通过 \examsetup{knowledge/...} 访问。
+%
+\keys_define:nn { exam-zh / knowledge }
+  {
+    % 标签文字
+    % 示例：\examsetup{knowledge/label = 定理}
+    label .tl_set:N = \l__examzh_knowledge_label_tl ,
+
+    % 环境上方间距
+    % 示例：\examsetup{knowledge/top-sep = 1.5ex}
+    top-sep .skip_set:N = \l__examzh_knowledge_top_sep_skip ,
+
+    % 环境下方间距
+    % 示例：\examsetup{knowledge/bottom-sep = 1.5ex}
+    bottom-sep .skip_set:N = \l__examzh_knowledge_bottom_sep_skip ,
+
+    % 全局编号开关（true = 标题带序号；false = 旧式无序号标题）
+    % 示例：\examsetup{knowledge/number = false}
+    number .bool_set:N = \l__examzh_knowledge_number_bool ,
+
+    % 序号呈现格式，可引用计数器 knowledgenum
+    % 示例：\examsetup{knowledge/number-format = \chinese{knowledgenum}}
+    number-format .tl_set:N = \l__examzh_knowledge_number_format_tl ,
+  }
+
+% 默认值
+\keys_set:nn { exam-zh / knowledge }
+  {
+    label         = 知识点 ,
+    top-sep       = .75ex plus .25ex minus .1ex ,
+    bottom-sep    = .75ex plus .25ex minus .1ex ,
+    number        = true ,                  % 默认开启编号（"知识点 1、2、3…"）
+    number-format = \arabic{knowledgenum} , % 默认全书连续阿拉伯数字
+  }
+
+% 将 knowledge 子命名空间挂载到全局 \examsetup，使 \examsetup{knowledge/...} 生效
+\keys_define:nn { exam-zh }
+  { knowledge .meta:nn = { exam-zh / knowledge } {#1} }
+
+
+% ── tcolorbox 样式 ────────────────────────────────────────────
+%
+% 使用 \ExplSyntaxOff 切换到普通 LaTeX2e catcode，避免 pgfkeys 解析歧义。
+% 样式名 examzh-knowledge 在 ExplSyntaxOn/Off 两种模式下均可使用。
+%
+\ExplSyntaxOff
+
+\tcbset
+  {
+    %
+    % examzh-knowledge 样式：带浮动标题盒的彩色知识点框
+    %
+    % 视觉结构：
+    %   ┌─[知识点：副标题]─────────────────────┐
+    %   │  内容区（淡蓝背景）                   │  ← colback
+    %   │  正文、公式、列表均可放置              │
+    %   └────────────────────────────────────────┘
+    %
+    % 主要参数说明：
+    %   enhanced          启用 skin 扩展，支持 attach boxed title
+    %   breakable         允许盒子跨页分断（长知识点不会被截断）
+    %   sharp corners     直角边框（区别于默认圆角）
+    %   attach boxed title to top left
+    %                     标题盒子附着于外框左上角，向上偏移 2.5mm 使其"浮出"
+    %   boxed title style 标题盒子的独立样式（背景色、无额外边框）
+    %
+    examzh-knowledge/.style =
+      {
+        enhanced ,
+        breakable ,
+        sharp corners ,
+        colframe       = examzh-knowledge-main ,
+        colback        = examzh-knowledge-light ,
+        colbacktitle   = examzh-knowledge-main ,
+        coltitle       = white ,
+        fonttitle      = \heiti \bfseries ,
+        attach boxed title to top left =
+          { yshift = -2.5mm , xshift = 4mm } ,
+        boxed title style =
+          {
+            colback    = examzh-knowledge-main ,
+            colframe   = examzh-knowledge-main ,
+            sharp corners ,
+            boxrule    = 0pt ,
+            left       = 5pt ,
+            right      = 5pt ,
+            top        = 2pt ,
+            bottom     = 2pt ,
+          } ,
+        boxrule  = 0.6pt ,
+        left     = 6pt ,
+        right    = 6pt ,
+        top      = 9pt ,
+        bottom   = 5pt ,
+      }
+  }
+
+\ExplSyntaxOn
+
+
+% ── knowledge / knowledge* 环境 ───────────────────────────────
+%
+% 语法：
+%   \begin{knowledge}[<副标题>]      % 标题"知识点[ N][：副标题]"
+%     <内容>
+%   \end{knowledge}
+%
+%   \begin{knowledge*}[<副标题>]     % 星号版：永不编号（类比 \section*）
+%     <内容>
+%   \end{knowledge*}
+%
+% 参数 #1（可选，默认空）：副标题文字。
+%   - 省略时：标题栏显示"标签[ 序号]"（如"知识点"或"知识点 1"）
+%   - 填写时：标题栏显示"标签[ 序号]：副标题"（如"知识点 1：正弦定理"）
+%   - 支持数学模式：\begin{knowledge}[$\sin$ 函数]
+%
+% 编号规则（核心）：
+%   是否显示序号 = 「本实例允许编号」 AND 「全局 knowledge/number 为真」。
+%   - knowledge ：允许编号；真正编号时 \stepcounter 自增 knowledgenum。
+%   - knowledge*：不允许编号，且不自增计数器 —— 与 \section* 一样「不编号、不占号」，
+%                 其后的 knowledge 序号保持连续、不跳号。
+%
+% 为复用同一套盒子逻辑，begin / end 抽成下面两个内部辅助宏；两个环境只是用不同的
+% 「是否允许编号」布尔常量去调用它，避免重复代码。
+%
+% 内容区支持任意 LaTeX 内容：普通段落、数学公式、列表、表格等。
+
+% \__examzh_knowledge_begin:nn {<本实例是否允许编号：\c_true_bool / \c_false_bool>} {<副标题>}
+\cs_new_protected:Npn \__examzh_knowledge_begin:nn #1#2
+  {
+    % ── 决定本次是否真正编号，并据此构造标题 ────────────────
+    % 仅当「实例允许(#1)」且「全局 number 开」二者同时为真时才编号。
+    \bool_lazy_and:nnTF { #1 } { \l__examzh_knowledge_number_bool }
+      {
+        % 【编号分支】先自增计数器，再把"标签␣序号"存入标题。
+        %
+        % 这里用 \tl_set:Nn（延迟展开，不在此处 \edef）而非 \tl_set:Nx：
+        % 让序号 \arabic{knowledgenum}、\chinese{...} 以及副标题里的数学（如 $\sin$）
+        % 都推迟到 tcolorbox 排版标题时才求值——既能取到当前正确序号，
+        % 又不会在赋值阶段误展开 \chinese / 数学命令而出错。
+        \stepcounter { knowledgenum }
+        \tl_set:Nn \l__examzh_knowledge_cur_title_tl
+          {
+            \l__examzh_knowledge_label_tl       % 标签，如"知识点"
+            \nobreakspace                       % 标签与序号之间的不断行空格
+            \l__examzh_knowledge_number_format_tl % 序号，按 number-format 呈现
+          }
+      }
+      {
+        % 【不编号分支】标题只放标签（与旧版行为完全一致）。
+        \tl_set:Nn \l__examzh_knowledge_cur_title_tl
+          { \l__examzh_knowledge_label_tl }
+      }
+    % 若有副标题，统一在标题末尾追加"：副标题"（全角冒号）。
+    \tl_if_empty:nF {#2}
+      { \tl_put_right:Nn \l__examzh_knowledge_cur_title_tl { ：#2 } }
+    % ── 上方间距 ────────────────────────────────────────────
+    \par
+    \vspace { \l__examzh_knowledge_top_sep_skip }
+    % ── 启动 tcolorbox（title 在排版标题时展开 cur_title_tl）──
+    \begin { tcolorbox }
+      [
+        examzh-knowledge ,
+        title = { \l__examzh_knowledge_cur_title_tl } ,
+      ]
+  }
+
+% \__examzh_knowledge_end: 关闭盒子并补下方间距（两个环境共用）
+\cs_new_protected:Npn \__examzh_knowledge_end:
+  {
+    \end { tcolorbox }
+    \vspace { \l__examzh_knowledge_bottom_sep_skip }
+  }
+
+% 正常版：允许编号（最终是否真编号听全局 knowledge/number 开关）
+\NewDocumentEnvironment { knowledge } { O {} }
+  { \__examzh_knowledge_begin:nn { \c_true_bool } {#1} }
+  { \__examzh_knowledge_end: }
+
+% 星号版：永不编号、不占序号（类比 \section*）
+\NewDocumentEnvironment { knowledge* } { O {} }
+  { \__examzh_knowledge_begin:nn { \c_false_bool } {#1} }
+  { \__examzh_knowledge_end: }
+
+
+% ── zhengming（证明）环境 ─────────────────────────────────────
+%
+% 结构与 solution（解析）完全相同，仅标签改为"证明"。
+% 全局 show-solution 开关同样作用于此环境：
+%   show-solution = show-stay  → 显示证明内容
+%   show-solution = hide       → 隐藏（学生版不显示，可选留白）
+%
+% 语法：
+%   \begin{zhengming}
+%     证明内容……
+%   \end{zhengming}
+%
+%   \begin{zhengming}[show-qed=true]   % 临时启用 QED 符号
+%     证明内容……
+%   \end{zhengming}
+%
+% 注意：环境名 zhengming（拼音）以避免与 amsthm 的 proof 环境冲突。
+%
+\NewDocumentEnvironment { zhengming } { O {} +b }
+  {
+    % 将标签设为"证明"，其余键值由可选参数 #1 覆盖
+    \keys_set:nn { exam-zh / solution } { label-content = 证明 , #1 }
+    \bool_if:NTF \g__examzh_solution_show_bool
+      {
+        % 教师版：正常显示证明内容
+        \vspace { \l__examzh_solution_top_sep_skip }
+        \__examzh_solution_print_answer:n {#2}
+        \par
+        \vspace { \l__examzh_solution_bottom_sep_skip }
+      }
+      {
+        % 学生版：根据 blank-type 决定是完全隐藏、留白还是什么都不做
+        \str_case:VnF \l__examzh_solution_blank_type_str
+          {
+            { none }   { }
+            { manual } { \addvspace { \l__examzh_solution_blank_vsep_skip } }
+            { hide }   { \__examzh_solution_simply_hide_solution:n {#2} }
+          }
+          { }
+        \par
+      }
+  }
+  { }
+
+
+% ── zhushi（注释）环境 ───────────────────────────────────────
+%
+% 与 zhengming 完全相同，仅标签改为"注释"。
+% 用于在知识点/例题后补充批注、说明或多角度备注。
+%
+% 语法：
+%   \begin{zhushi}
+%     注释内容……
+%   \end{zhushi}
+%
+\NewDocumentEnvironment { zhushi } { O {} +b }
+  {
+    \keys_set:nn { exam-zh / solution } { label-content = 注释 , #1 }
+    \bool_if:NTF \g__examzh_solution_show_bool
+      {
+        \vspace { \l__examzh_solution_top_sep_skip }
+        \__examzh_solution_print_answer:n {#2}
+        \par
+        \vspace { \l__examzh_solution_bottom_sep_skip }
+      }
+      {
+        \str_case:VnF \l__examzh_solution_blank_type_str
+          {
+            { none }   { }
+            { manual } { \addvspace { \l__examzh_solution_blank_vsep_skip } }
+            { hide }   { \__examzh_solution_simply_hide_solution:n {#2} }
+          }
+          { }
+        \par
+      }
+  }
+  { }
+
+
+\ExplSyntaxOff
+%%% 移植自 cpjl/mpdoc.sty %%%
+\RequirePackage{xcolor-material}
+\tcbuselibrary{skins,breakable,theorems}
+
+% ── 底层容器 ──────────────────────────────────────────────────
+\newtcolorbox{hkbox1}[1]{
+  breakable,
+  skin=empty,
+  top=0pt, bottom=0pt,
+  toprule=0pt, bottomrule=0pt, leftrule=0pt, rightrule=0pt,
+  borderline west={2pt}{0pt}{#1},
+}
+
+% ── hkbox1 系环境 ─────────────────────────────────────────────
+\newcounter{zs}[section]
+\newenvironment{zs}
+  {\begin{hkbox1}{MaterialGrey}%
+    \textcolor{MaterialRed}{\heiti{注释\thesection.\refstepcounter{zs}\thezs：}}}
+  {\end{hkbox1}}
+
+\newcounter{yl}[section]
+\newenvironment{yl}
+  {\begin{hkbox1}{MaterialPink}%
+    \textcolor{MaterialPink}{\heiti{引理\thesection.\refstepcounter{yl}\theyl：}}}
+  {\end{hkbox1}}
+
+\newenvironment{zy}
+  {\begin{hkbox1}{MaterialRed}%
+    \textcolor{MaterialRed}{\heiti{注意：}}}
+  {\end{hkbox1}}
+
+\newenvironment{ts}
+  {\begin{hkbox1}{MaterialRed}%
+    \textcolor{MaterialPink}{\heiti{提示：}}}
+  {\end{hkbox1}}
+
+% ── newtcbtheorem 系环境 ──────────────────────────────────────
+\newtcbtheorem[number within=section]{dl}{结论}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialPurple50, colframe=MaterialPurple,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialPurple}
+}{dl}
+
+\newtcbtheorem[number within=section]{tl}{推论}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialDeepPurple50, colframe=MaterialDeepPurple,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialDeepPurple}
+}{tl}
+
+\newtcbtheorem[number within=section]{dy}{定义}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialDeepPurple50, colframe=MaterialDeepPurple,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialDeepPurple}
+}{dy}
+
+\newtcbtheorem[number within=section]{jl}{结论}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialGrey50, colframe=MaterialGrey,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialGrey}
+}{jl}
+
+\newtcbtheorem[no counter]{wxjl}{结论}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialGrey50, colframe=MaterialGrey,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialGrey}
+}{wxjl}
+
+\newtcbtheorem[number within=section]{mt}{命题}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialBlueGrey50, colframe=MaterialBlueGrey,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialBlueGrey}
+}{mt}
+
+\newtcbtheorem[number within=section]{yd}{约定}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialDeepOrange50, colframe=MaterialDeepOrange,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialDeepOrange}
+}{yd}
+
+\newtcbtheorem[number within=section]{ti}{题}{
+  enhanced, fonttitle=\heiti, boxrule=0mm,
+  coltitle=MaterialRed, colback=white, colframe=white,
+  attach title to upper={\hfill},
+  boxed title style={colback=MaterialRed}
+}{ti}
+
+\newtcbtheorem[number within=section]{cx}{猜想}{
+  enhanced, breakable, fonttitle=\heiti, boxrule=0.1mm,
+  before upper={\parindent2em},
+  colback=MaterialPink50, colframe=MaterialPink,
+  attach boxed title to top left={xshift=12pt, yshift*=-\tcboxedtitleheight/2},
+  boxed title style={colback=MaterialPink}
+}{cx}
+
+% ── 纯文本带颜色环境 ──────────────────────────────────────────
+\newcounter{xt}[section]
+\newenvironment{xt}[1][]{%
+  \par{\bfseries\textcolor{MaterialBrown}{习题\thesection.\refstepcounter{xt}\thext}#1}\quad}%
+  {\par}
+
+\newcounter{lt}[section]
+\newenvironment{lt}[1][]{%
+  \par{\bfseries\textcolor{MaterialPurple}{例题\thesection.\refstepcounter{lt}\thelt}#1}\quad}%
+  {\par}
+
+% ── proof 与 jiexi ────────────────────────────────────────────
+\colorlet{ProofLabelColor}{MaterialBlue800}
+\renewenvironment{proof}[1][\proofname]{%
+  \par\vspace{.25em plus .25em minus .1em}%
+  \pushQED{\qed}%
+  \noindent\textcolor{ProofLabelColor}{\textbf{#1}}\hspace{0.5em}%
+}{%
+  \popQED\par
+}
+\newenvironment{jiexi}{\begin{proof}[解析]}{\end{proof}}

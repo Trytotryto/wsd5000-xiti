@@ -1,0 +1,31 @@
+% !TeX encoding = UTF-8
+% !TeX program  = xelatex
+%
+% example-handout-student.tex
+% 讲义【学生版】——解析区域留空，供学生书写
+%
+% 与教师版（example-handout.tex）共享同一正文（example-handout-body.tex），
+% 仅 \examsetup 中的解析显示方式不同。
+
+\documentclass{exam-zh}
+\usepackage{exam-zh-knowledge}
+
+% ── 全局配置（学生版） ───────────────────────────────────────
+\examsetup{
+  % 解析区域：隐藏内容，留出空白供学生书写
+  solution/show-solution     = hide,       % 隐藏解析内容（教师版为 show-stay）
+  solution/blank-type        = manual,     % 留出固定高度的空白
+  solution/blank-vsep        = 8ex,        % 空白高度（可按需调大，如 12ex）
+  % 以下与教师版相同
+  solution/label-content     = 解析,
+  solution/label-indentation = false,
+  solution/show-qed          = false,
+}
+
+% 行内公式统一按行间公式样式排版
+\everymath{\displaystyle}
+
+% ────────────────────────────────────────────────────────────
+\begin{document}
+\input{example-handout-body}
+\end{document}
